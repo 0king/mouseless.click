@@ -418,6 +418,44 @@ pub fn parse_hex_color(value: &str) -> Option<[u8; 3]> {
     Some([channel(0..2)?, channel(2..4)?, channel(4..6)?])
 }
 
+/// Validate that keybinding layer names reference layers known to kanata,
+/// i.e. defined in the installed kanata include (`(deflayer ...)` names such
+/// as `lyr-base`, `lyr-mouseless`, `lyr-mouse-precision`).
+///
+/// `known_layers` is the set of layer names parsed from the installed
+/// kanata include. Empty layer names are skipped here — the distinctness /
+/// non-empty rule handles those separately. Any non-empty layer missing from
+/// `known_layers` is an issue because kanata silently ignores
+/// `ChangeLayer` to an undefined layer, so a `free_mode_after_move` session
+/// would never enter precision mode and appear to stop working.
+pub fn validate_layer_names(
+    config: &Config,
+    known_layers: &[&str],
+) -> Result<(), ValidationError> {
+    let mut issues = Vec::new();
+    let keys = &config.keybindings;
+    for (field, value) in [
+        ("keybindings.overlay_layer", &keys.overlay_layer),
+        ("keybindings.free_mode_layer", &keys.free_mode_layer),
+        ("keybindings.kanata_free_mode_layer", &keys.kanata_free_mode_layer),
+    ] {
+        if value.trim().is_empty() {
+            continue;
+        }
+        if !known_layers.iter().any(|known| known == value) {
+            issues.push(Issue::new(
+                field,
+                format!("layer \"{value}\" is not defined in the installed kanata include"),
+            ));
+        }
+    }
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(ValidationError { issues })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -530,6 +568,86 @@ mod tests {
         let found = issues(&config);
         assert!(found.contains(&"keybindings.free_mode_layer".to_string()));
         assert!(found.contains(&"keybindings.kanata_free_mode_layer".to_string()));
+    }
+
+    #[test]
+    fn free_mode_layer_must_be_defined_in_kanata_include() {
+        let mut config = Config::default();
+        config.keybindings.free_mode_layer = "lyr-free".into();
+        let known = [
+            "lyr-base",
+            "lyr-mouseless",
+            "lyr-mouse-precision",
+            "lyr-mouse",
+        ];
+        let error = validate_layer_names(&config, &known).unwrap_err();
+        let fields: Vec<&str> = error
+            .issues()
+            .iter()
+            .map(|issue| issue.field.as_str())
+            .collect();
+        assert!(
+            fields.contains(&"keybindings.free_mode_layer"),
+            "missing keybindings.free_mode_layer in {fields:?}"
+        );
+        assert!(
+            error
+                .issues()
+                .iter()
+                .any(|issue| issue.message.contains("kanata include")),
+            "missing kanata-include message in {:?}",
+            error.issues()
+        );
+    }
+
+    #[test]
+    fn all_keybinding_layers_checked_against_kanata_include() {
+        let mut config = Config::default();
+        config.keybindings.overlay_layer = "lyr-missing".into();
+        config.keybindings.kanata_free_mode_layer = "lyr-missing".into();
+        let known = [
+            "lyr-base",
+            "lyr-mouseless",
+            "lyr-mouse-precision",
+            "lyr-mouse",
+        ];
+        let error = validate_layer_names(&config, &known).unwrap_err();
+        let fields: Vec<&str> = error
+            .issues()
+            .iter()
+            .map(|issue| issue.field.as_str())
+            .collect();
+        assert!(fields.contains(&"keybindings.overlay_layer"));
+        assert!(fields.contains(&"keybindings.kanata_free_mode_layer"));
+    }
+
+    #[test]
+    fn layers_defined_in_kanata_include_pass_validation() {
+        let config = Config::default(); // free_mode_layer == lyr-mouse-precision
+        let known = [
+            "lyr-base",
+            "lyr-mouseless",
+            "lyr-mouse-precision",
+            "lyr-mouse",
+        ];
+        assert!(validate_layer_names(&config, &known).is_ok());
+    }
+
+    #[test]
+    fn empty_layer_names_are_skipped_by_existence_check() {
+        let mut config = Config::default();
+        config.keybindings.overlay_layer = "".into();
+        config.keybindings.free_mode_layer = "".into();
+        config.keybindings.kanata_free_mode_layer = "".into();
+        let known = ["lyr-base"];
+        assert!(validate_layer_names(&config, &known).is_ok());
+    }
+
+    #[test]
+    fn free_mode_layer_default_is_the_kanata_precision_layer() {
+        let config = Config::default();
+        assert_eq!(config.keybindings.free_mode_layer, "lyr-mouse-precision");
+        assert!(validate(&config).is_ok());
     }
 
     #[test]

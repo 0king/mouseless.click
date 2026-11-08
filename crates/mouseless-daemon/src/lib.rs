@@ -194,6 +194,10 @@ pub enum DaemonError {
     /// Cell index derived from config was invalid (never expected).
     #[error("invalid cell selection: {0}")]
     InvalidCell(u32),
+    /// Configured free-mode layer is not defined in the installed kanata
+    /// include; `set_layer` to it would be silently ignored by kanata.
+    #[error("free_mode_layer \"{0}\" is not defined in the installed kanata include")]
+    UnknownFreeModeLayer(String),
 }
 
 /// Where `Space` clicks before a cell is selected (SPEC-state success criteria).
@@ -577,6 +581,11 @@ pub struct Daemon<K, M, O, G = CellGrab> {
     /// Events seen while blocked in `refresh_cursor` (client commands must
     /// not be lost just because a move was in flight).
     deferred_events: Vec<OverlayEvent>,
+    /// Kanata layers defined in the installed include (e.g.
+    /// `lyr-base`, `lyr-mouseless`, `lyr-mouse-precision`). Used to reject
+    /// `set_layer` to an undefined layer instead of silently issuing an
+    /// ignored command that kanata swallows.
+    known_layers: Vec<String>,
     clock_origin: Instant,
 }
 
@@ -645,6 +654,12 @@ where
             switch_press: None,
             held_subcell: None,
             deferred_events: Vec::new(),
+            known_layers: vec![
+                BASE_LAYER.to_string(),
+                OVERLAY_LAYER.to_string(),
+                PRECISION_LAYER.to_string(),
+                KANATA_FREE_MODE_LAYER.to_string(),
+            ],
             clock_origin: Instant::now(),
         }
     }
@@ -1079,6 +1094,15 @@ where
     fn after_move(&mut self) -> Result<(), DaemonError> {
         self.held_subcell = None;
         if self.config.free_mode_after_move {
+            // Reject an undefined layer instead of silently issuing a
+            // `set_layer` that kanata ignores (it stays on the current layer
+            // and the overlay immediately re-opens, appearing dead).
+            let layer = self.config.free_mode_layer.clone();
+            if !layer.trim().is_empty()
+                && !self.known_layers.iter().any(|known| known == &layer)
+            {
+                return Err(DaemonError::UnknownFreeModeLayer(layer));
+            }
             self.teardown(false);
             Ok(self.kbd.set_layer(&self.config.free_mode_layer)?)
         } else {
@@ -3094,6 +3118,34 @@ mod tests {
         assert!(!d.overlay_visible());
         assert!(!d.grab_held());
         assert_eq!(d.kbd.set_layer_calls, vec![BASE_LAYER.to_string()]);
+    }
+
+    #[test]
+    fn after_move_rejects_unknown_free_mode_layer() {
+        let config = DaemonConfig {
+            free_mode_after_move: true,
+            default_action: DefaultAction::Move,
+            grid_action_level: GridActionLevel::Two,
+            free_mode_layer: "lyr-nonexistent".into(),
+            multi_click_threshold_ms: 0,
+            ..Default::default()
+        };
+        let mut d = daemon_with(config, layout_1080p());
+        d.on_layer_event(LayerEvent::LayerChanged(OVERLAY_LAYER.into()))
+            .unwrap();
+        d.handle_cell_key(CellKey::Char('a')).unwrap();
+        let err = d
+            .handle_cell_key(CellKey::Char('q'))
+            .unwrap_err();
+        assert!(matches!(err, DaemonError::UnknownFreeModeLayer(_)));
+        // The undefined layer must never be sent to kanata.
+        assert!(d.kbd.set_layer_calls.is_empty());
+    }
+
+    #[test]
+    fn default_free_mode_layer_is_the_kanata_precision_layer() {
+        let config = DaemonConfig::default();
+        assert_eq!(config.free_mode_layer, PRECISION_LAYER);
     }
 
     fn file_config(yaml: &str) -> FileConfig {
