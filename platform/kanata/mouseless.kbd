@@ -14,6 +14,7 @@
   ;; ControlLeft tap -> overlay; hold -> left control (tap-hold-release matches
   ;; the HRM style used in unicfg.kbd).
   ml-tap (tap-hold-release 300 300 (layer-switch lyr-mouseless) lctl)
+  toBs (layer-switch lyr-base)
 )
 
 ;; Clean no-HRM overlay layer: the full QWERTY letter block + space; esc exits
@@ -28,7 +29,7 @@
 ;; events for Shift monitor-switching and Alt drag.
 ;; Column counts mirror defsrc exactly (13/14/14/13/12/7).
 (deflayer lyr-mouseless
-  (layer-switch lyr-base) _ _ _ _ _ _ _ _ _ _ _ _
+  @toBs _ _ _ _ _ _ _ _ _ _ _ _
   _ _ _ _ _ _ _ _ _ _ _ _ _ _
   _ q w e r t y u i o p _ _ _
   _ a s d f g h j k l ; _ _
@@ -38,27 +39,48 @@
 
 ;; Kanata-native precision layer: 1 px i/j/k/l movement plus speed toggles,
 ;; esc/capslock to exit. The daemon does not grab this layer, so all unmapped
-;; cells are `_` (transparent — they type into the focused app). Only i/j/k/l
-;; (movement), esc/capslock (exit), c/v (speed) are mapped. Wheel/click cells
-;; are `_` and intentionally unmapped.
+;; cells are transparent.
 ;; Entered after a `move` when `behavior.free_mode_after_move` is true, or via
 ;; the optional `keybindings.precision_trigger` tap-hold alias `ml-precision-tap`.
-;; Column counts mirror defsrc exactly (13/14/14/13/12/7).
+;;
+;; lyr-mouse-precision same as lyr-mouse except base cursor speed is slowest
+;; esc, caps, bkspc, enter, \ -> to base layer
+;; ijkl = cursor
+;; hold c/v to change cursor speed (slow/fast)
+;; esdf = scroll
+;; o/p = scroll to bottom/top
+;; space = left click
+;; comma = right click
+;; m -> to lyr-mouse
 (deflayer lyr-mouse-precision
-  (layer-switch lyr-base) _ _ _ _ _ _ _ _ _ _ _ _
-  _ _ _ _ _ _ _ _ _ _ _ _ _ _
-  _ _ _ _ _ _ _ _ @mlp-up _ _ _ _ _
-  (layer-switch lyr-base) _ _ _ _ _ _ @mlp-left @mlp-down @mlp-right _ _ _
-  _ _ _ @mlp-fast @mlp-slow _ _ _ _ _ _ _
-  _ _ _ _ _ _ _
+  @toBs _ _ _ _ _ _ _ _ _ _ _ _   ;; function row
+  _ _ _ _ _ _ _ _ _ _ _ _ _ @toBs ;; number row
+  _ _ _       @su  _ _ _ _     @cu     @sbot @stop _ _ @toBs
+  @toBs _ @sl @sd @sr _ _  @cl @cd @cr _ _ @toBs
+  _ _ _ @cslow @cfast _ _ (layer-switch lyr-mouse) @mcr _ _ _
+  _ _ _ @mcl _ _ _
 )
 
-;; Self-contained precision aliases (not reused from unicfg @mmu/@mmd/@fst/@slw).
 (defalias
-  mlp-up (movemouse-up 20 1)
-  mlp-down (movemouse-down 20 1)
-  mlp-left (movemouse-left 20 1)
-  mlp-right (movemouse-right 20 1)
-  mlp-fast (movemouse-speed 500)
-  mlp-slow (movemouse-speed 20)
+  ;; cursor
+  cu (movemouse-up 20 1) ;; cursor-up
+  cd (movemouse-down 20 1)
+  cl (movemouse-left 20 1)
+  cr (movemouse-right 20 1)
+  cslow (movemouse-speed 100)
+  cfast (movemouse-speed 200)
+
+  ;; Normal Scrolling
+  sl (mwheel-left 100 30) ;; scroll-left
+  sd (mwheel-down 100 50)
+  su (mwheel-up 100 50)
+  sr (mwheel-right 100 30)
+
+  ;; Scroll to top / bottom (max distance in kanata is 30000)
+  stop (mwheel-up 50 30000)
+  sbot (mwheel-down 50 30000)
+
+  ;; Mouse clicks
+  mcl mlft ;; mouse-click-left
+  mcr mrgt 
 )
