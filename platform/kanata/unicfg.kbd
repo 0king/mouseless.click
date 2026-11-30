@@ -196,7 +196,7 @@ Universal kanata config for all keyboards.
   _    S-1  S-2   S-3   S-4  S-5   S-6   S-7   S-8   S-9   S-0   S--   S-=  _   ;; number row
   _    grv  S-grv up    pgup tab   _     _     _     _     _     _     _    _
   _    ret  left  down  rght end   home  _     _     _     _     _     _
-  _    del  bspc  spc   pgdn _     _     _     _     _     _     _
+  _    del  bspc  spc   pgdn _     _     @switch-media _ _ _ _
   _    _    _     _     _    _     _
 )
 
@@ -238,11 +238,14 @@ Universal kanata config for all keyboards.
 )
 
 ;; MEDIA LAYER (Meta + ESC)
+;; in lyr-alt, m -> switch-media
+;; no need of e/s/d/f as arrows, keep HRMs in left
+;; configure vlc keymap to use j/k/l/; with HRMs
 (deflayer lyr-media
-  @frkEBB  _     _     _     _     _    _    _     _     _      _    _     _  ;; function row
-  _       brdn  brup  _     _     _    _    _     _     _      _    vold  volu  _ ;; number row
-  _       _     _     up    _     _    _    _     up    _      _    _     _     _
-  @frkEBB _     left  down  rght  _    _    left  down  rght  _    _     _
+  @frkEBB  _ _ _ _ _ _ _ _ _ _ _ _  ;; function row
+  _       brdn  brup _ _ _ _ _ _ _ _ vold volu @switch-base ;; number row
+  _       _     _ _    _     _    _    _     up    _ _ _ _ @switch-base
+  @frkEBB _     _ _ _   _    _    j k l ;    _ _
   _       _     _     _     _     _    _    _     _     _      _    _
   _       _     _           @sp             _     _     _
 )
