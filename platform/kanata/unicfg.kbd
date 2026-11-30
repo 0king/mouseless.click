@@ -11,7 +11,8 @@ Universal kanata config for all keyboards.
 |#
 
 
-(include "mouseless.kbd")
+;; move the include to the bottom or below lyr-base.
+;; (include "mouseless.kbd")
 
 ;; exclude vicinae's virtual keyb
 (defcfg
@@ -267,3 +268,4 @@ Universal kanata config for all keyboards.
   _ _ _ spc _ _ _
 )
 
+(include "mouseless.kbd")

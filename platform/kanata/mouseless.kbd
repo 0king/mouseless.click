@@ -55,30 +55,30 @@
 (deflayer lyr-mouse-precision
   @toBs _ _ _ _ _ _ _ _ _ _ _ _   ;; function row
   _ _ _ _ _ _ _ _ _ _ _ _ _ @toBs ;; number row
-  _ _ _       @su  _ _ _ _     @cu     @sbot @stop _ _ @toBs
-  @toBs _ @sl @sd @sr _ _  @cl @cd @cr _ _ @toBs
+  _ _ _         @scru  _ _ _ _     @curu     @scrbot @scrtop _ _ @toBs
+  @toBs _ @scrl @scrd @scrr _ _  @curl @curd @curr _ _ @toBs
   _ _ _ @cslow @cfast _ _ (layer-switch lyr-mouse) @mcr _ _ _
   _ _ _ @mcl _ _ _
 )
 
 (defalias
   ;; cursor
-  cu (movemouse-up 20 1) ;; cursor-up
-  cd (movemouse-down 20 1)
-  cl (movemouse-left 20 1)
-  cr (movemouse-right 20 1)
-  cslow (movemouse-speed 100)
-  cfast (movemouse-speed 200)
+  curu (movemouse-up 20 1) ;; cursor-up
+  curd (movemouse-down 20 1)
+  curl (movemouse-left 20 1)
+  curr (movemouse-right 20 1)
+  cslow (movemouse-speed 200) ;; 200%, 100% means same velocity
+  cfast (movemouse-speed 300)
 
   ;; Normal Scrolling
-  sl (mwheel-left 100 30) ;; scroll-left
-  sd (mwheel-down 100 50)
-  su (mwheel-up 100 50)
-  sr (mwheel-right 100 30)
+  scrl (mwheel-left 100 30) ;; scroll-left
+  scrd (mwheel-down 100 50)
+  scru (mwheel-up 100 50)
+  scrr (mwheel-right 100 30)
 
   ;; Scroll to top / bottom (max distance in kanata is 30000)
-  stop (mwheel-up 50 30000)
-  sbot (mwheel-down 50 30000)
+  scrtop (mwheel-up 50 30000)
+  scrbot (mwheel-down 50 30000)
 
   ;; Mouse clicks
   mcl mlft ;; mouse-click-left
