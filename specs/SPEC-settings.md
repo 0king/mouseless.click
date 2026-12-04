@@ -3,15 +3,15 @@
 > Module: `settings` · Paths: `crates/mouseless-config`, `crates/mouseless-gtk`,
 > `ui`, config files · Depends on: `ipc`, `platform` · Plan refs: §1.6, §4,
 > §8 #9, §10.5 · Matrix row: #9 (owner, with `platform`)
-> Status as of 2026-11-04: **Implemented.** The GTK-free `mouseless-config`
+> Status as of 2026-12-01: **Implemented.** The GTK-free `mouseless-config`
 > crate owns schema v1, validation, presets, atomic apply/rollback, and the
 > kanata include renderer + check gate. The daemon is the persistence writer:
 > `Reload`/`Save`/`Update`/`Status`/`GetConfig` over `mouseless-ipc`, config under
 > `/var/lib/mouseless/config.yaml` (`StateDirectory=mouseless`), and
 > `mouseless reload`/`status` exercise the same path. Grid geometry, behaviour,
-> free-mode, appearance, and monitor assignment are applied live; appearance
-> travels in each `GridModel`, while `Report` carries the optional connector
-> names used by `custom`. `mouseless-settings` (GTK4/Adwaita, built
+> precision-layer names, appearance, and monitor assignment are applied live;
+> appearance travels in each `GridModel`, while `Report` carries the optional
+> connector names used by `custom`. `mouseless-settings` (GTK4/Adwaita, built
 > programmatically in `crates/mouseless-gtk`) edits the daemon-owned document,
 > validates every change locally, and auto-saves it with `Save` (persist only);
 > the running app keeps its previous values until “Restart App” sends `Update`.
@@ -28,7 +28,8 @@ can never brick input (plan §6, matrix #9).
 
 - In (Phase 3): grid config editor (level 1/2/subgrid cols, rows, keys with
   conflict hints), appearance, monitor assignment (`auto` / `single` / `custom`
-  per upstream), free-mode parameters, `free_mode_engine = custom | kanata`,
+  per upstream), precision-layer entries (`free_mode_layer`,
+  `free_mode_trigger_key`, `kanata_free_mode_layer`),
   presets engine with YAML import/export (Standard, Quick-Select+Free-Mode),
   keybinding reference, deep links, status integration, kill-switch chord
   documentation.
@@ -83,8 +84,9 @@ behavior:
   hold_for_right_button: true
   hold_for_drag: true
 
-# free_mode — retained for schema compatibility only; inert (no daemon effect).
-
+# free_mode — legacy physics settings, retained for schema compatibility only;
+# validated but inert (no daemon effect).
+free_mode:
   engine: custom                  # custom | kanata
   base_px_per_tick: 10.0
   speed_multiplier: 2.0
@@ -131,7 +133,8 @@ Semantic validation (all reported as field-tagged issues, shown 1:1 in the GUI):
 - Subgrid dimensions are non-zero, `columns * rows == keys.len()`, keys are
   unique, and none is `esc`/`space`.
 - Colors are `#rrggbb`; `grid_opacity` is finite in `0.0..=1.0`.
-- Thresholds/ranges: tap 50–1000 ms, multi-click ≤ 5000 ms, nudges 1–16,
+- Thresholds/ranges: tap 50–1000 ms, multi-click ≤ 5000 ms, nudges 1–16.
+  Legacy `free_mode` fields are still validated for schema compatibility:
   auto-off ≤ 3600 s, positive finite speeds/multipliers, wheel steps 1–100.
 - `custom_monitors` is non-empty iff `monitor_assignment: custom`; names are
   non-empty and unique.
@@ -193,7 +196,8 @@ behavior:
 
 Applying a preset replaces `behavior:` and preserves every other section.
 Import merges one preset file; export writes one preset file. Built-ins:
-`standard` (subgrid/click/false) and `quick-select-free-mode` (2/move/true).
+`standard` (subgrid/click/false) and `quick-select-free-mode` (2/move/precision
+after move).
 
 ### Lifecycle (matrix #9)
 
@@ -238,8 +242,8 @@ read the root-owned main config, so include installation stays with
 
 | Preset | Values |
 |---|---|
-| Standard | grid action level = `subgrid`, default action = `click`, free mode after move = `false` |
-| Quick-Select + Free-Mode | grid action level = `2`, default action = `move`, free mode after move = `true` |
+| Standard | grid action level = `subgrid`, default action = `click`, precision after move (`free_mode_after_move`) = `false` |
+| Quick-Select + Free-Mode | grid action level = `2`, default action = `move`, precision after move (`free_mode_after_move`) = `true` |
 
 Preset files are the same YAML shape as the corresponding config sections
 (import merges, export writes the section). Built-ins are read-only; user
@@ -256,8 +260,9 @@ arrives while it is running activates the existing window and switches to the
 requested page instead of starting a second process.
 
 Pages: `grid` (default, also `mouseless://settings/grid`), `appearance`,
-`behavior`, `free-mode`, `keybindings`, `presets`, `status`. Overlay and
-free-mode verbs keep routing to the CLI (parity table in `SPEC-cli.md`).
+`behavior`, `keybindings`, `presets`, `status`. Overlay verbs keep routing to
+the CLI (parity table in `SPEC-cli.md`); the free-mode verbs were removed with
+`lyr-free`.
 `mouseless-settings.desktop` in the application menu opens the default page.
 Unknown pages are usage errors: the CLI exits `2` without side effects. A bad
 argument forwarded to an already-running instance is rejected by the receiving
@@ -321,7 +326,9 @@ mouseless settings appearance                    # installed CLI opens the same 
 - Kanata include regeneration: golden output for a given preset; `kanata --check`
   failure path (fake binary) → rollback. *(exists;
   `render_include` golden test + fake runner + real `kanata --check` when the
-  binary is present)*
+  binary is present)* The installed `mouseless.kbd` is hand-maintained; the
+  renderer and the GUI's “Save include…” still emit the legacy `mlp-*`
+  precision layer and must not overwrite the installed include until updated.
 - Daemon apply/persist/status path exercised by `mouseless-cli` fake-daemon
   tests. *(exists)*
 - Appearance/monitor wiring: legacy `GridModel` payloads default appearance,

@@ -4,7 +4,7 @@
 ;; Requirements in unicfg.kbd (see UNICFG-EDITS.md):
 ;; - lyr-base: lctl slot replaced with `@ml-tap` (overlay trigger)
 ;; - defcfg: linux-output-device-name + linux-dev-names-exclude
-;; Design notes (audit C1, user-accepted): ControlLeft tap (<200 ms) switches to
+;; Design notes (audit C1, user-accepted): ControlLeft tap (<300 ms) switches to
 ;; lyr-mouseless; holding behaves as left Control. `concurrent-tap-hold yes` is
 ;; required so fast modifier+key input resolves as a hold. The overlay trigger is
 ;; configurable in config.yaml (`keybindings.overlay_trigger_key`); ShiftLeft has
@@ -38,10 +38,10 @@
 )
 
 ;; Kanata-native precision layer: 1 px i/j/k/l movement plus speed toggles,
-;; esc/capslock to exit. The daemon does not grab this layer, so all unmapped
-;; cells are transparent.
-;; Entered after a `move` when `behavior.free_mode_after_move` is true, or via
-;; the optional `keybindings.precision_trigger` tap-hold alias `ml-precision-tap`.
+;; esc/capslock/bkspc/enter/\ to exit. The daemon does not grab this layer, so
+;; all unmapped cells are transparent.
+;; Entered after a `move` when `behavior.free_mode_after_move` is true. No
+;; dedicated trigger alias is defined here (`free_mode_trigger_key` is empty).
 ;;
 ;; lyr-mouse-precision same as lyr-mouse except base cursor speed is slowest
 ;; esc, caps, bkspc, enter, \ -> to base layer

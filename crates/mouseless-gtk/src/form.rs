@@ -117,7 +117,7 @@ pub struct Form {
     pub grid_level: adw::ComboRow,
     /// Default action.
     pub default_action: adw::ComboRow,
-    /// Enter free mode after a move.
+    /// Enter the precision layer after a move.
     pub free_mode_after_move: adw::SwitchRow,
     /// Multi-click coalescing window.
     pub multi_click: adw::SpinRow,
@@ -143,7 +143,7 @@ pub struct Form {
     pub precision_layer: adw::EntryRow,
     /// Optional precision tap-hold trigger.
     pub precision_trigger: adw::EntryRow,
-    /// Kanata-native free-mode fallback layer name.
+    /// Kanata `lyr-mouse` mouse layer name (legacy field name).
     pub kanata_free_layer: adw::EntryRow,
     /// Exit key name.
     pub exit_key: adw::EntryRow,

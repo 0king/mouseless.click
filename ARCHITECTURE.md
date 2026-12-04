@@ -7,23 +7,23 @@ config value, never a core refactor.
 | Crate | Role | Backends |
 |---|---|---|
 | `mouseless-core` | Pure grid math (cell→pixel, layouts, scale-aware) including the two-level `PrimaryGrid` (10 column keys × 30 row keys → two-character cell labels). Zero I/O. | — |
-| `mouseless-state` | State machine (`Normal→Overlay→Subgrid→Click`), action intents (multi-click/drag/nudge), `FreeModeSession` physics; `Clock` trait (real/fake). I/O-free. | — |
-| `mouseless-config` | GTK-free config engine: schema v1, semantic validation, presets, atomic store with last-good rollback, kanata include render/check, and the `mouseless.toml` application-config loader. No I/O outside caller-supplied paths (the loader path is supplied by each binary). | — |
+| `mouseless-state` | State machine (`Normal→Overlay→Subgrid→Click`), action intents (multi-click/drag/nudge); `Clock` trait (real/fake). I/O-free. | — |
+| `mouseless-config` | GTK-free config engine: schema v1, semantic validation, presets, atomic store with last-good rollback, kanata include render/check, and the `mouseless.toml` application-config loader. The installed include is hand-maintained; `render_include` still emits the pre-final `mlp-*` layer. No I/O outside caller-supplied paths (the loader path is supplied by each binary). | — |
 | `mouseless-ipc` | Versioned JSON protocol (`schema_version`; negotiate/refuse), newline-delimited envelopes, one-shot `Reload`/`Update`/`Status`/`GetConfig` client frames + replies. | — |
 | `mouseless-kbd` | `KeyboardBackend` (layer events, `set_layer`, resync, reload) + `CellGrab` RAII contract. | `impls/kanata.rs` (TCP); future `keyd`, `evdev_raw` |
 | `mouseless-mouse` | `MouseBackend` (`move_rel`/`click`/`button_down`/`button_up`/`scroll`) + `compute_delta` (saturating). | `impls/uinput.rs` (identity); future `libei` |
 | `mouseless-overlay` | `OverlayBackend` (`show`/`highlight`/`show_subgrid`/`hide`, reports), draw-only; daemon-side Unix-socket server. | `impls/gnome.rs` (server + JSON); GNOME extension is the client; future `wlr`, `x11` |
-| `mouseless-daemon` | `mouselessd`: thin orchestration (single-flight machine, grab lifecycle, action execution, overlay/free session loops, 8 ms tick, kill-switch co-exit) + config persistence/apply. | — |
+| `mouseless-daemon` | `mouselessd`: thin orchestration (single-flight machine, grab lifecycle, action execution, overlay session loop, 8 ms tick, kill-switch co-exit) + config persistence/apply. | — |
 | `mouseless-cli` | `mouseless` verbs with deep-link parity + kanata TCP layer switching + `--list-input-devices` + daemon `reload`/`status` + `settings` forwarding. | — |
 | `mouseless-gtk` | `mouseless-settings`: GTK4/Adwaita preferences window (programmatic Rust) over `mouseless-config`; reads `GetConfig`, auto-saves with `Save`, applies on Restart App with `Update`, never writes the live file. | — |
 
 ## Data flow (plan §2.4)
 
 ```text
-physical kbd → kanata (grab, HRM, tap-dance, lyr-mouse fallback)
+physical kbd → kanata (grab, HRM, tap-dance, lyr-mouse)
                  │ virtual kbd "kanata-mouseless"
                  ├──→ compositor/apps (normal typing)
-                  └──→ mouselessd (TEMP grab during overlay OR precision mode)
+                  └──→ mouselessd (TEMP grab during overlay only)
 mouselessd → uinput "mouseless-mouse" (REL deltas + BTN_*/WHEEL)
 mouselessd ↔ kanata TCP 127.0.0.1:port (LayerChange / ChangeLayer)
 mouselessd ↔ GNOME extension /run/mouseless/mouselessd.sock (JSON)
@@ -70,11 +70,13 @@ path plus legacy-payload color fallback) from the same file. The file is read
 once per process; edits require a restart.
 
 Phase 3 precision layer uses `lyr-mouse-precision` for 1 px `i/j/k/l` movement
-with `c`/`v` speed toggles and `esc`/`capslock` exit. Entered after a `move`
-when `behavior.free_mode_after_move` is true, or via the optional
-`keybindings.precision_trigger`. The daemon does not grab in precision mode;
-unmapped keys type into the focused app. Kanata's `lyr-mouse` fallback layer is
-never grabbed either.
+with `e/s/d/f` scroll, `o`/`p` scroll-to-bottom/top, hold `c`/`v` for
+200%/300% speed, space/comma clicks, and `m` back to `lyr-mouse`; `esc`,
+`caps`, `bspc`, `ret`, and `\` exit to `lyr-base`. Entered after a `move` when
+`behavior.free_mode_after_move` is true. The installed include is
+hand-maintained and defines no `ml-precision-tap`. The daemon does not grab in
+precision mode; transparent keys delegate to `defsrc` and type into the focused
+app. Kanata's `lyr-mouse` layer is never grabbed either.
 
 Phase 1.3 extension layout: `gnome-extension/extension.js` (lifecycle +
 dispatch), `ipc.js` (NDJSON client/reconnect), `render.js` (Clutter actor and

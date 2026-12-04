@@ -1,5 +1,10 @@
 //! Kanata include rendering and the `kanata --check` gate (SPEC-settings).
 //!
+//! The installed `/etc/kanata/mouseless.kbd` is hand-maintained. The renderer
+//! below still emits the pre-final `mlp-*` precision layer; it is retained for
+//! schema compatibility and the settings export, and must not overwrite the
+//! hand-maintained include until it is updated.
+//!
 //! The renderer is pure: the same [`Config`] always produces the same include.
 //! The checker stages a throwaway copy of the user's main kanata config plus
 //! the candidate include, then runs `kanata --check --cfg <staged-main>`; it

@@ -53,8 +53,8 @@ pub fn query_current_layer(cfg: &KanataTcpConfig) -> Result<String, KbdError> {
 /// Send one `ChangeLayer` command over a short-lived connection (CLI verbs).
 ///
 /// The daemon keeps its long-lived [`KanataSubscriber`] for session traffic;
-/// this helper is for `mouseless show/hide/toggle/enter-free-mode` and deep
-/// links, which must not depend on daemon state.
+/// this helper is for `mouseless show/hide/toggle` and deep links, which must
+/// not depend on daemon state.
 pub fn send_layer_change(cfg: &KanataTcpConfig, name: &str) -> Result<(), KbdError> {
     let mut stream = cfg
         .connect()

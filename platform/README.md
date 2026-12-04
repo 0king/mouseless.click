@@ -8,11 +8,12 @@ udev rule, `sysusers`, installers, and the platform checks. Architecture:
 
 | Source | Installed as | Purpose |
 |---|---|---|
-| `kanata/mouseless.kbd` | `/etc/kanata/mouseless.kbd` | Overlay + custom free-mode layers. Sourced by `unicfg.kbd`. |
-| `kanata/apply-kanata-config.sh` | run in place | Backs up + edits `unicfg.kbd`, validates with `kanata --check`, installs the drop-in, restarts kanata. |
+| `kanata/mouseless.kbd` | `/etc/kanata/mouseless.kbd` | Hand-maintained include: overlay (`lyr-mouseless`) + precision (`lyr-mouse-precision`) layers. The kanata mouse layers (`lyr-mouse`, fast/slow) stay in `unicfg.kbd`. Sourced at the end of `unicfg.kbd`. |
+| `kanata/unicfg.kbd` | reference only | Final main-config snapshot with `lyr-base`, `lyr-mouse`/`lyr-mouse-fast`/`lyr-mouse-slow`, and the other base layers; `(include "mouseless.kbd")` is appended after them so `lyr-base` stays the startup layer. |
+| `kanata/apply-kanata-config.sh` | run in place | Backs up + edits `/etc/kanata/unicfg.kbd` in place (including appending the include if missing), copies `mouseless.kbd`, validates with `kanata --check`, installs the drop-in, restarts kanata. It does not install the repo `unicfg.kbd`. |
 | `systemd/kanata.service.d-override.conf` | `/etc/systemd/system/kanata.service.d/mouseless.conf` | Localhost TCP, SIGTERM restart, `SupplementaryGroups=input uinput` (idempotent; no-op when kanata already has them). |
 | `systemd/mouselessd.service` | `/etc/systemd/system/mouselessd.service` | Daemon unit; `mouselessd:mouseless`, `SupplementaryGroups=input uinput`, `RuntimeDirectory=mouseless`, `StateDirectory=mouseless` (0750) for the last-applied config. |
-| `desktop/mouseless-url-handler.desktop` | `/usr/share/applications/mouseless-url-handler.desktop` | `mouseless://` scheme handler → `mouseless %u` (overlay, free-mode, status, device list, settings). |
+| `desktop/mouseless-url-handler.desktop` | `/usr/share/applications/mouseless-url-handler.desktop` | `mouseless://` scheme handler → `mouseless %u` (overlay, status, device list, settings). |
 | `desktop/mouseless-settings.desktop` | `/usr/share/applications/mouseless-settings.desktop` | Application-menu entry → `mouseless-settings %u`. |
 | `sysusers/mouseless.conf` | `/usr/lib/sysusers.d/mouseless.conf` | Creates `mouselessd`, the `mouseless` socket group, and joins the existing `uinput`/`input` device groups. |
 | `udev/99-mouseless.rules` | `/etc/udev/rules.d/99-mouseless.rules` | `/dev/uinput` for the `uinput` device group (kanata + daemon). No libinput acceleration override. |
@@ -128,7 +129,7 @@ Expected:
   kanata-excluded;
 - `journalctl` shows `overlay hello (extension …)` after login;
 - `mouseless status` prints `kanata: lyr-base` (or the current layer) plus
-  `daemon:`, `overlay:`, `session:`, `free-mode:`, and `config:` lines;
+  `daemon:`, `overlay:`, `session:`, and `config:` lines;
 - `mouseless reload` prints the daemon ack (`configuration reloaded`), or a
   clear `Error` when the stored config is invalid — the previous config stays
   live;
@@ -140,17 +141,18 @@ Expected:
 
 ## Deep links
 
-`mouseless://show-overlay`, `hide-overlay`, `toggle-overlay`,
-`enter-free-mode`, `exit-free-mode`, `status`, and `list-input-devices` are
-handled by the installed `.desktop` entry, which calls `mouseless %u`. The CLI
-accepts the exact URL as its verb, so no extra router is needed. `reload` is
-socket-only and has no link. Unknown links exit `2` without side effects.
+`mouseless://show-overlay`, `hide-overlay`, `toggle-overlay`, `status`, and
+`list-input-devices` are handled by the installed `.desktop` entry, which calls
+`mouseless %u`. The CLI accepts the exact URL as its verb, so no extra router
+is needed. `reload` is socket-only and has no link. Unknown links exit `2`
+without side effects. The old `enter-free-mode`/`exit-free-mode` links were
+removed with `lyr-free`.
 
 `mouseless://settings` and `mouseless://settings/<page>` are the exception: the
 CLI forwards them to `mouseless-settings`, which activates (or starts) the
 single-instance window on that page. Pages: `grid` (default), `appearance`,
-`behavior`, `free-mode`, `keybindings`, `presets`, `status`. The same binary is
-also in the application menu via `mouseless-settings.desktop`.
+`behavior`, `keybindings`, `presets`, `status`. The same binary is also in the
+application menu via `mouseless-settings.desktop`.
 
 To register the handler manually (for a user the installer could not reach):
 

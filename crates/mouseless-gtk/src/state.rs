@@ -730,7 +730,9 @@ impl AppState {
         }
     }
 
-    /// Save a generated kanata include for the current draft.
+    /// Save the generated (legacy `mlp-*`) kanata include for the current draft.
+    /// The installed include is hand-maintained; do not overwrite it with this
+    /// output until the renderer is updated.
     pub fn export_include(&self, path: &std::path::Path) {
         let candidate = self.form.to_config(&self.loaded.borrow());
         if let Err(error) = validate(&candidate) {

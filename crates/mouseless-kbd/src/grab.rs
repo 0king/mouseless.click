@@ -25,15 +25,14 @@ pub const KANATA_OUTPUT_NAME: &str = "kanata-mouseless";
 /// A key read from the grabbed device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellKey {
-    /// Cell/free-mode character.
+    /// Cell character.
     ///
     /// The overlay needs the full QWERTY letter block
-    /// (`qwertyuiop asdfghjkl; zxcvbnm,./`); free mode uses a subset
-    /// (`i k j l s d f a r e q w m , . /`).
+    /// (`qwertyuiop asdfghjkl; zxcvbnm,./`).
     Char(char),
-    /// Execute at virtual cursor / left mouse button in free mode.
+    /// Execute the action at the virtual cursor / left mouse button.
     Space,
-    /// Exit overlay or free mode.
+    /// Exit the overlay.
     Escape,
     /// Left Shift press/release (monitor switching, right-click modifier).
     ShiftLeft,
@@ -237,8 +236,8 @@ impl EvdevCellGrab {
     }
 
     /// Drain one pending key event (non-blocking). Presses and releases are
-    /// both returned; autorepeat (value 2) is ignored because the free-mode
-    /// loop ticks continuously while a key is held.
+    /// both returned; autorepeat (value 2) is ignored because the overlay
+    /// session tracks held state from the initial press.
     pub fn next_key_event(&mut self) -> Result<Option<KeyEvent>, KbdError> {
         if let Some(ev) = self.pending.pop_front() {
             return Ok(Some(ev));

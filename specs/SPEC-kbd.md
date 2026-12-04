@@ -2,10 +2,10 @@
 
 > Module: `kbd` · Paths: `crates/mouseless-kbd` · Depends on: — ·
 > Plan refs: §1.1, §2, §5, §7, §8 #1–3 · Matrix rows: #1, #2, #3 (with `daemon`)
-> Status as of 2026-10-29: **Implemented (Phase 2)** — trait, kanata TCP
+> Status as of 2026-12-01: **Implemented (Phase 2)** — trait, kanata TCP
 > subscriber, reconnect resync (connect-time push), evdev press/release grab
-> with modifier tracking, and free-mode key translation are implemented; live
-> EBUSY/evdev smoke waits on the kanata config apply.
+> with modifier tracking, and overlay key translation are implemented; live
+> EBUSY/evdev smoke remains on the host.
 
 ## Objective
 
@@ -103,7 +103,8 @@ and dismisses itself (otherwise the grab would swallow the key silently).
 Pure Ctrl/Alt/Meta presses map to `None` so action modifiers do not cancel
 the session. Codes:
 `KEY_Q/W/E/R/T/Y/U/I/O/P/A/S/D/F/G/H/J/K/L/SEMICOLON/Z/X/C/V/B/N/M/COMMA/DOT/SLASH/SPACE/ESC/TAB`;
-the home-row subset doubles as free-mode keys (`i k j l s d f a r e q w m , . /`).
+the full letter block is mapped so every cell label is typeable while the
+overlay grab is held.
 
 ## Tech stack
 
@@ -165,7 +166,7 @@ grep -A2 'Name="kanata-mouseless"' /proc/bus/input/devices
 - [x] Reconnect resync via kanata's connect-time `LayerChange`
       (`reconnect_resyncs_from_connect_time_layer_push`). The explicit
       `RequestCurrentLayerName` on the same connection remains a hardening item.
-- [x] Press/release events with modifier state and free-mode key translation.
+- [x] Press/release events with modifier state and overlay key translation.
 - [ ] Hermetic fake-evdev tests proving: grab never opens twice concurrently;
       no event survives release; held-key path retries then degrades.
 - [ ] Fake-TCP test: server drops mid-overlay → daemon sees EOF → `KanataLost`

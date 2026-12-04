@@ -3,10 +3,10 @@
 > Module: `daemon` · Paths: `crates/mouseless-daemon` · Depends on: `kbd`, `mouse`,
 > `overlay`, `state`, `core`, `ipc` · Plan refs: §1.2, §5, §6, §7, §8 #2/#3/#6/#10 ·
 > Matrix rows: #2, #3, #6, #10 (owner); supports #4, #5, #8, #9
-> Status as of 2026-11-04: **Implemented (Phase 1.3 MVP + Phase 2 + Phase 3
+> Status as of 2026-12-01: **Implemented (Phase 1.3 MVP + Phase 2 + Phase 3
 > config)** — real kanata TCP, `EvdevCellGrab`, uinput mouse, GNOME socket server,
 > grid/subgrid models, FSM, click path,
-> multi-click/drag/nudge/monitor/cursor-hide actions, custom 8 ms free-mode loop,
+> multi-click/drag/nudge/monitor/cursor-hide actions, fixed 8 ms session tick,
 > degrade modes, kill-switch co-exit, and persisted `config.yaml` apply
 > (`Reload`/`Update`/`Status`/`GetConfig`) are wired. Remaining gaps: `tracing`
 > (prints today), process-level kill-switch/e2e tests, and live-host visual smoke.
@@ -15,7 +15,7 @@
 
 `mouselessd` is thin: it wires backends together and owns only the single-flight
 overlay machine, the grab lifecycle, the click/drag/nudge action path, the
-free-mode tick, and the kill switch. All math is `core`, all decisions are
+session tick, and the kill switch. All math is `core`, all decisions are
 `state`, all I/O is in the backends.
 
 ## Scope
@@ -23,9 +23,10 @@ free-mode tick, and the kill switch. All math is `core`, all decisions are
 - In (Phase 1.2/1.4): TCP subscribe + resync, layer→show/hide, grab lifecycle,
   grid model to the extension, click execution, kill-switch co-exit, degraded
   modes, `SO_PEERCRED` server (all implemented); `tracing` remains.
-- In (Phase 2): physics loop wiring, `ActionIntent` execution, multi-click
+- In (Phase 2): session tick wiring, `ActionIntent` execution, multi-click
   cadence, drag/drop, subgrid nudges, continuous mode, multi-monitor switching,
-  cursor hiding, free-mode engine selection flag. *(implemented 2026-10-29)*
+  cursor hiding, precision-layer entry flag (`free_mode_after_move`).
+  *(implemented 2026-10-29)*
 - In (Phase 3): config apply (`Reload`/`Update`) with validate-then-apply (shared
   with `settings`). *(implemented 2026-11-04: daemon-owned persistence under
   `StateDirectory`, startup fallback, one-shot client replies)*
@@ -53,10 +54,10 @@ pub fn keyboard_mut(&mut self) -> &mut K;          // event loop polls the backe
 
 - `lyr-mouseless` → show + acquire `CellGrab` when a helloed overlay and a
   layout exist; otherwise degrade without grabbing. `lyr-mouse-precision` →
-  release grab, no base restore (the precision layer is entered via
-  `behavior.free_mode_after_move` or the optional precision trigger). `lyr-mouse`
-  → release/teardown without forcing base (kanata chose its own fallback layer).
-  Any other layer → hide + drop grab. All directions are idempotent.
+  release grab, no base restore (entered by the daemon after a `move` when
+  `behavior.free_mode_after_move` is true). `lyr-mouse` → release/teardown
+  without forcing base (kanata chose its own mouse layer). Any other layer →
+  hide + drop grab. All directions are idempotent.
 - Duplicate/missed `LayerChange` MUST NOT desync (single-flight, one mutex or
   single-threaded ownership — current design is single-threaded, keep it).
 - Kill switch (plan §7): TCP EOF/reset → release grab (RAII), best-effort
@@ -73,8 +74,8 @@ idle loop:
   poll overlay events (Disconnected -> on_overlay_lost)
   wait for LayerChange (500 ms)
   lyr-mouseless -> start_overlay_with_retry (EBUSY ≤ ~2 s) -> overlay loop
-  lyr-free      -> start_free_with_retry    (EBUSY ≤ ~2 s) -> free loop
-  otherwise     -> daemon.on_layer_event (base restore; lyr-mouse teardown only)
+  otherwise     -> daemon.on_layer_event (precision and lyr-mouse teardown;
+                   other layers restore base)
 
 overlay loop (2 ms TCP read, non-blocking evdev reads):
   overlay disconnect -> end
@@ -82,13 +83,6 @@ overlay loop (2 ms TCP read, non-blocking evdev reads):
   drain grabbed press/release events; handle_key_event
   tick_now every 8 ms (multi-click deadline)
   session_active()==false -> end; end_overlay on every exit path
-
-free loop (2 ms TCP read):
-  overlay disconnect -> keep running (relative motion), hide overlay only
-  layer == lyr-free -> continue; other layer -> return it to the idle loop
-  drain grabbed press/release events; handle_free_key_event
-  tick_now every 8 ms -> physics move/scroll + auto-off
-  Esc/auto-off/uinput failure -> end_free_mode (release held buttons, base)
 ```
 
 The grab must be **non-blocking** (`EvdevCellGrab` sets `O_NONBLOCK`): the loop
@@ -231,10 +225,15 @@ keeps the fast path sleep-free.
 ### Precision layer input path
 
 When `behavior.free_mode_after_move` is true, a `move` action ends the overlay
-and switches kanata to `lyr-mouse-precision` (1 px `i/j/k/l`, `c`/`v` speed,
-`esc`/`capslock` exit). The daemon does not grab in this layer — unmapped keys
-type into the focused app. Kanata's `lyr-mouse` fallback layer is never grabbed
-by the daemon either; any other layer → hide + drop grab.
+and switches kanata to `lyr-mouse-precision`: `i/j/k/l` move 1 px every 20 ms,
+`e/s/d/f` scroll up/left/down/right, `o`/`p` scroll to bottom/top, hold
+`c`/`v` for 200%/300% cursor speed, space/comma left/right click, and `m`
+returns to `lyr-mouse`. `esc`, `caps`, `bspc`, `ret`, and `\` return to
+`lyr-base`. The daemon does not grab in this layer — transparent cells
+delegate to `defsrc` and type the physical key into the focused app. The
+hand-maintained include defines no `ml-precision-tap`, so precision is entered
+only by `free_mode_after_move`. Kanata's `lyr-mouse` layer is never grabbed by
+the daemon either; any other layer → hide + drop grab.
 
 ### Cell/action FSM (Phase 2)
 
@@ -279,7 +278,7 @@ used. `DaemonConfig::apply_config` maps the document onto the runtime: grid
 columns/rows and subgrid dimensions, `grid_action_level` (`2` vs `subgrid`),
 `default_action` (`click` vs `move`), `free_mode_after_move`, dynamic
 overlay/precision/kanata layer names, appearance colors/opacity, monitor assignment,
-thresholds, and the precision tick (`tick_ms`). Appearance is resolved to RGB triples
+thresholds, and the session tick (`tick_ms`). Appearance is resolved to RGB triples
 `grid_opacity` in the daemon and travels with every `GridModel`; the extension
 never parses config. Monitor assignment is `auto` (cursor monitor, primary
 fallback), `single` (primary), or `custom` (first present connector from
@@ -304,7 +303,7 @@ geometry.
   may still `unwrap`. A CI `deny` lint is still pending.
 - Timeouts on every external call: TCP connect 2 s, grab `EBUSY` retry ≤ ~2 s,
   `QueryCursor` 100 ms; session TCP read timeout 2 ms (500 ms idle); fixed
-  8 ms physics/multi-click tick with a 1 ms sleep cap.
+  8 ms session tick with a 1 ms sleep cap.
 - `tracing` with correlation IDs is **not yet implemented**; the binary still
   uses `println!/eprintln!`. Tracked as the main observability gap.
 - `MOUSELESS_DEBUG_LAYOUT=1` logs every overlay `Report`/`CursorReply`
@@ -319,7 +318,7 @@ geometry.
 ## Tech stack
 
 Rust 2021; `serde`/`serde_json`, `thiserror`. Sync single-thread loop for MVP;
-Phase-2 physics runs on the loop's fixed 8 ms tick (OQ-3, resolved).
+Phase-2 timing runs on the loop's fixed 8 ms tick (OQ-3, resolved).
 
 ## Commands
 
@@ -385,11 +384,10 @@ MOUSELESS_SOCKET=/tmp/mouseless.sock cargo run -p mouseless-daemon -- --kanata 1
 - Phase 2 action tests (`crates/mouseless-daemon/src/lib.rs`): multi-click
   cadence + tick expiry, continuous reset, drag begin/continue/drop, Esc drag
   cancel, Shift monitor switch, Shift-as-right-click does not switch, nudge
-  math + release click, cursor-hide corner, free-mode move/wheel/buttons,
-  auto-off button release, Esc exit, `lyr-mouse` ignored without base restore.
-- Phase 2 state tests (`crates/mouseless-state`): easing convergence, 2-D
-  movement, wheel carry, auto-off boundaries, click counter, drag state,
-  nudge steps, overlay machine idempotency.
+  math + release click, cursor-hide corner, precision-layer entry/teardown,
+  Esc exit, `lyr-mouse` ignored without base restore.
+- Phase 2 state tests (`crates/mouseless-state`): click cadence, drag lifecycle,
+  nudge steps, action-intent shapes, overlay machine idempotency.
 
 ## Boundaries
 
@@ -397,7 +395,7 @@ MOUSELESS_SOCKET=/tmp/mouseless.sock cargo run -p mouseless-daemon -- --kanata 1
   replay on late join; timeouts on external calls; update `SPEC-ipc.md` if the
   wire changes.
 - **Ask first:** threading model change; adding config fields that affect kanata
-  (`free_mode_engine`); changing layer names (`lyr-mouseless`, `lyr-base`).
+  (`free_mode_after_move`); changing layer names (`lyr-mouseless`, `lyr-base`).
 - **Never:** backend logic in `Daemon`; fakes on production paths; `unwrap` in
   hot paths; permanent grabs; blocking the session loop on unbounded I/O.
 
@@ -416,10 +414,13 @@ MOUSELESS_SOCKET=/tmp/mouseless.sock cargo run -p mouseless-daemon -- --kanata 1
       Space clicks cell center; Esc exits.
 - [x] Phase 2 actions: multi-click/continuous, drag/drop, nudges, modifier
       clicks, monitor switching, cursor hiding.
-- [x] Custom free mode: `lyr-free` + temporary grab + fixed 8 ms physics tick,
-      held-button release on every teardown, `lyr-mouse` fallback preserved.
-- [x] `mouseless-cli` show/hide/toggle/enter-free-mode/exit-free-mode speak
-      kanata TCP; fake-TCP tests in `crates/mouseless-cli/tests/kanata_verbs.rs`.
+- [x] Precision layer: `lyr-mouse-precision` (`i/j/k/l` 1 px, `e/s/d/f`
+      scroll, `o`/`p` bottom/top, `c`/`v` speed, space/comma clicks,
+      `m`→`lyr-mouse`, explicit exits); daemon teardown without base restore,
+      no grab while precision is active. `lyr-free` is obsolete.
+- [x] `mouseless-cli` show/hide/toggle speak kanata TCP; free-mode verbs were
+      removed with `lyr-free`; fake-TCP tests in
+      `crates/mouseless-cli/tests/kanata_verbs.rs`.
 - [x] `SO_PEERCRED` server check (audit G3) wired in the GNOME overlay backend.
 - [x] Persisted config: startup loads live → last-good → defaults from
       `StateDirectory`, `apply_config` maps schema v1 to runtime, one-shot
@@ -449,9 +450,9 @@ MOUSELESS_SOCKET=/tmp/mouseless.sock cargo run -p mouseless-daemon -- --kanata 1
    level-1 cells.
 3. **Threading/tick — resolved (2026-10-29).** MVP stays single-threaded with
    500 ms idle / 2 ms session TCP read timeouts and a fixed 8 ms tick
-   (`FREE_MODE_TICK`) driven from the session loop; the 1 ms sleep cap bounds
-   jitter without busy-spinning. The physics core stays sync/uncolored (audit
-   G5). Revisit a dedicated thread/tokio timer only if measured jitter affects
-   feel.
+   (`TICK`) driven from the session loop; the 1 ms sleep cap bounds
+   jitter without busy-spinning. The tick/movement core stays sync/uncolored
+   (audit G5). Revisit a dedicated thread/tokio timer only if measured jitter
+   affects feel.
 4. **Initial monitor choice for `Show` — implemented.** Monitor under the last
    reported cursor, falling back to primary (Phase 3 exposes a setting).

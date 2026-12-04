@@ -32,7 +32,7 @@ pub const BASE_LAYER: &str = "lyr-base";
 pub const OVERLAY_LAYER: &str = "lyr-mouseless";
 /// Kanata-native precision layer name (from `keybindings.free_mode_layer`).
 pub const PRECISION_LAYER: &str = "lyr-mouse-precision";
-/// Kanata-native free-mode fallback layer (`free_mode_engine = kanata`).
+/// Kanata's `lyr-mouse` mouse layer (legacy field name).
 pub const KANATA_FREE_MODE_LAYER: &str = "lyr-mouse";
 
 /// Keyboard backend errors (timeout, reconnect, grab contention).

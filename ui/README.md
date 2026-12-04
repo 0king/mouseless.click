@@ -2,7 +2,7 @@
 
 The settings app is `crates/mouseless-gtk` (binary `mouseless-settings`). It is
 a native GTK4/Adwaita `Adw.PreferencesWindow` with grid/appearance editors,
-monitor assignment, a live subgrid preview, behavior/free-mode/keybinding
+monitor assignment, a live subgrid preview, behavior/keybinding
 pages, presets (built-in + user), status, and `mouseless://settings/<page>`
 deep links.
 

@@ -2,9 +2,9 @@
 
 > Module: `state` · Paths: `crates/mouseless-state` · Depends on: `core` ·
 > Plan refs: §1.7, §2.2, §4 #1/#7 · Matrix rows: #1 (shape), #7
-> Status as of 2026-11-08: **Implemented (Phase 3)** — machine, actions,
-> and auto-off done; custom free-mode physics removed. The daemon executes
-> intents and drives the fixed tick cadence (`daemon.tick_ms`).
+> Status as of 2026-12-01: **Implemented (Phase 3)** — machine and actions
+> done; custom free-mode physics removed. The daemon executes intents and
+> drives the fixed tick cadence (`daemon.tick_ms`).
 
 ## Objective
 
@@ -20,7 +20,7 @@ from here.
 - In (done, Phase 3): multi-click cadence, drag & drop lifecycle, nudges,
   continuous mode, cursor hiding, `ActionIntent` for the daemon.
 - Out (Phase 4, plan §4 G4): cycle mouse action/button/count, repeat last
-  action, undo last key, hold-for-free-mode, global mouse buttons, label mode.
+  action, undo last key, global mouse buttons, label mode.
 
 ## Contracts
 
@@ -64,9 +64,12 @@ maps to `mouseless_mouse::MouseButton`).
 ### Precision layer (entered from the daemon)
 
 When `behavior.free_mode_after_move` is true, a `move` action ends the overlay
-and switches kanata to `lyr-mouse-precision` (1 px `i/j/k/l`, `c`/`v` speed,
-`esc`/`capslock` exit). The daemon does not grab in this layer; unmapped keys
-type into the focused app.
+and switches kanata to `lyr-mouse-precision`: `i/j/k/l` move 1 px every 20 ms,
+`e/s/d/f` scroll up/left/down/right, `o`/`p` scroll to bottom/top, hold
+`c`/`v` for 200%/300% cursor speed, space/comma left/right click, and `m`
+returns to `lyr-mouse`. `esc`, `caps`, `bspc`, `ret`, and `\` return to
+`lyr-base`. The daemon does not grab in this layer; transparent cells
+delegate to `defsrc` and type the physical key into the focused app.
 
 ## Tech stack
 
@@ -137,4 +140,6 @@ One crate, split by concern:
    `hide_cursor_on_click false`, `cursor_hide_corner top_right`.
    Modifier policy on sub-cell selection: `Shift` toggles the default action
    (click→move-only, move→left-click); `Ctrl` performs a right-click.
-   Precision layer: `lyr-mouse-precision`, no dedicated trigger by default.
+   Precision layer: `lyr-mouse-precision`, entered via
+   `free_mode_after_move`; the hand-maintained include defines no dedicated
+   trigger.

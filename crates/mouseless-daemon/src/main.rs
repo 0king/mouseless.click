@@ -1,10 +1,13 @@
 //! `mouselessd` binary: thin orchestration, Phase 2 production wiring.
 //!
 //! ```text
-//! kanata TCP LayerChange → overlay/precision session → EvdevCellGrab (fresh fd)
-//!   → cell keys / kanata precision layer → subgrid/click or 8 ms physics tick
+//! kanata TCP LayerChange → overlay session → EvdevCellGrab (fresh fd)
+//!   → cell keys → subgrid/click or 8 ms tick
 //!   → Unix-socket Show/Highlight/ShowSubgrid/Hide frames (GNOME extension)
 //! ```
+//!
+//! Precision (`lyr-mouse-precision`) is kanata-native: the daemon tears down
+//! and never grabs it.
 //!
 //! Kill switch (plan §7): kanata TCP EOF/reset → release grab, best-effort
 //! hide broadcast, exit(1) so the supervisor restarts the stack in order.
@@ -436,10 +439,9 @@ fn main() -> ExitCode {
                 }
             }
         } else {
-            // Base, kanata's own free-mode fallback, and the precision layer
-            // all land here. `on_layer_event` releases buttons/grab and
-            // restores base except for the kanata fallback and precision
-            // layers, which kanata/the daemon chose deliberately.
+            // Base, kanata's `lyr-mouse` mouse layer, and the precision layer
+            // all land here. `on_layer_event` releases grab and restores base
+            // except for those deliberate kanata layers.
             if let Err(e) = daemon.on_layer_event(LayerEvent::LayerChanged(name)) {
                 eprintln!("mouselessd: layer transition failed: {e}");
             }

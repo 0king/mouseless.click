@@ -34,7 +34,7 @@ pub struct Preset {
 }
 
 impl Preset {
-    /// Built-in Standard: subgrid / click / free-mode-after-move off.
+    /// Built-in Standard: subgrid / click / precision-after-move off.
     pub fn standard() -> Self {
         Self {
             name: "Standard".into(),
@@ -47,7 +47,8 @@ impl Preset {
         }
     }
 
-    /// Built-in Quick-Select + Free-Mode: level 2 / move / free mode after move.
+    /// Built-in Quick-Select + Free-Mode: level 2 / move / enter precision
+    /// after a move.
     pub fn quick_select_free_mode() -> Self {
         Self {
             name: "Quick-Select + Free-Mode".into(),

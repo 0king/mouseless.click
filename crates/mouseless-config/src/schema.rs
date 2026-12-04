@@ -29,7 +29,8 @@ pub struct Config {
     /// Overlay behavior and action semantics.
     #[serde(default)]
     pub behavior: BehaviorConfig,
-    /// Custom free-mode physics / engine selection.
+    /// Legacy free-mode physics/engine settings (retained for schema
+    /// compatibility; inert).
     #[serde(default)]
     pub free_mode: FreeModeConfig,
     /// Colors and cursor hiding.
@@ -166,13 +167,13 @@ pub struct BehaviorConfig {
     /// Default action for a cell/sub-cell selection.
     #[serde(default)]
     pub default_action: DefaultAction,
-    /// Enter custom free mode after a `move` action.
+    /// Enter the precision layer after a `move` action.
     #[serde(default)]
     pub free_mode_after_move: bool,
     /// Multi-click cadence window; 0 disables coalescing.
     #[serde(default = "default_multi_click_ms")]
     pub multi_click_threshold_ms: u64,
-    /// Tap window for the overlay/free-mode triggers (kanata include).
+    /// Tap window for the overlay (and legacy precision) triggers.
     #[serde(default = "default_tap_ms")]
     pub tap_threshold_ms: u64,
     /// Nudges per sub-cell edge (minimum 1).
@@ -249,7 +250,8 @@ pub enum DefaultAction {
     Move,
 }
 
-/// Free-mode motion parameters.
+/// Legacy free-mode motion parameters (retained for schema compatibility;
+/// inert).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FreeModeConfig {
@@ -286,7 +288,7 @@ impl Default for FreeModeConfig {
     }
 }
 
-/// Free-mode engine selection.
+/// Legacy free-mode engine selection (inert).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum Engine {
@@ -438,7 +440,7 @@ pub struct KeybindingConfig {
     /// Precision layer name (`lyr-mouse-precision`).
     #[serde(default = "default_free_layer")]
     pub free_mode_layer: String,
-    /// Kanata-native free-mode fallback (`lyr-mouse`).
+    /// Kanata `lyr-mouse` mouse layer (legacy field name).
     #[serde(default = "default_kanata_free_layer")]
     pub kanata_free_mode_layer: String,
     /// Exit key name (`esc`).

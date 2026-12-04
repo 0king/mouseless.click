@@ -13,9 +13,11 @@
 //! overlay. No uinput device means clicks are skipped but the overlay still
 //! tracks.
 //!
-//! Phase 2 adds two sessions behind the same grab lifecycle:
-//! - overlay actions (multi-click, drag, nudges, monitor switch, cursor hide);
-//! - custom free mode (`lyr-free`) with an 8 ms fixed-step physics tick.
+//! Phase 2 adds the overlay session behind the same grab lifecycle:
+//! - overlay actions (multi-click, drag, nudges, monitor switch, cursor hide).
+//!
+//! Precision (`lyr-mouse-precision`) is kanata-native: the daemon only tears
+//! down and never grabs it.
 
 use mouseless_config::{parse_hex_color, Config as FileConfig, Theme};
 use mouseless_core::{
@@ -194,7 +196,7 @@ pub enum DaemonError {
     /// Cell index derived from config was invalid (never expected).
     #[error("invalid cell selection: {0}")]
     InvalidCell(u32),
-    /// Configured free-mode layer is not defined in the installed kanata
+    /// Configured precision layer is not defined in the installed kanata
     /// include; `set_layer` to it would be silently ignored by kanata.
     #[error("free_mode_layer \"{0}\" is not defined in the installed kanata include")]
     UnknownFreeModeLayer(String),
@@ -230,7 +232,7 @@ pub enum DefaultAction {
     Move,
 }
 
-/// Which monitor an overlay/free-mode session opens on.
+/// Which monitor an overlay session opens on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum MonitorAssignment {
     /// Monitor under the cursor, falling back to the primary (default).
@@ -308,7 +310,7 @@ pub struct DaemonConfig {
     pub overlay_layer: String,
     /// Precision layer name (from `keybindings.free_mode_layer`).
     pub free_mode_layer: String,
-    /// Kanata-native free-mode fallback layer name.
+    /// Kanata `lyr-mouse` mouse layer name (legacy field name).
     pub kanata_free_mode_layer: String,
     /// Modifier that triggers multi-monitor switching on tap; empty disables
     /// monitor switching entirely (nothing on Shift by default).
@@ -1647,7 +1649,7 @@ where
         &self.config.overlay_layer
     }
 
-    /// Configured custom free-mode layer name.
+    /// Configured precision layer name.
     pub fn free_mode_layer(&self) -> &str {
         &self.config.free_mode_layer
     }
@@ -2692,7 +2694,7 @@ mod tests {
     fn move_to_crosses_to_builtin_when_large_deltas_are_clamped() {
         // Regression: a single large REL delta stopped at the external
         // monitor's left edge (x=1920), so overlay clicks on the built-in
-        // never landed. Small free-mode steps crossed fine.
+        // never landed. Small movement steps crossed fine.
         let mut d = daemon_with_mouse(
             DaemonConfig {
                 multi_click_threshold_ms: 0,

@@ -3,12 +3,13 @@
 > Module: `platform` · Paths: `platform/` · Depends on: — ·
 > Plan refs: §2.3, §5.6, §7, §8 #5/#6, §10.6 · Audits W2, G1 ·
 > Matrix rows: #1 (config assertion), #5 (udev rule), #6 (exclusions), part of #9
-> Status as of 2026-11-04: **Packaging complete, host install pending** — kanata
-> include (overlay + `lyr-mouse-precision`), service drop-ins, apply script, udev rules,
-> daemon unit, `sysusers.d`, system/extension installers, runbook,
-> `scripts/check-platform.sh`, and the `mouseless://` scheme handler exist and
-> pass local checks. The GTK settings entry and the wider distro matrix remain
-> Phase 3/4.
+> Status as of 2026-12-01: **Packaging complete, host install pending** — kanata
+> include (`lyr-mouseless` + `lyr-mouse-precision`), reference `unicfg.kbd`
+> (with the final `lyr-mouse` layers), service drop-ins, apply script, udev
+> rules, daemon unit, `sysusers.d`, system/extension installers, runbook,
+> `scripts/check-platform.sh`, and the `mouseless://` scheme handler exist. The
+> platform check still asserts the legacy `mlp-*` precision names. The GTK
+> settings entry and the wider distro matrix remain Phase 3/4.
 
 ## Objective
 
@@ -19,7 +20,8 @@ verifiable by a scripted runbook.
 
 ## Scope
 
-- In: kanata `/etc/kanata/mouseless.kbd` + `UNICFG-EDITS.md` + `apply-kanata-config.sh`;
+- In: kanata `/etc/kanata/mouseless.kbd` + reference `unicfg.kbd` +
+  `UNICFG-EDITS.md` + `apply-kanata-config.sh`;
   `kanata.service.d` override; `mouselessd.service`; `99-mouseless.rules`;
   `sysusers.d` for `mouselessd`/`mouseless`; system + extension installers;
   runbook (`platform/README.md`); platform check script; distro matrix notes;
@@ -32,8 +34,9 @@ verifiable by a scripted runbook.
 
 | File | Install path | Purpose |
 |---|---|---|
-| `kanata/mouseless.kbd` | `/etc/kanata/mouseless.kbd` | `ml-tap` (`tap-hold-release 300 300` → `lyr-mouseless`) on the `lctl` slot; clean overlay layer (level-1 columns `a s d f g h j k l ;` + every level-2 key `qwertyuiop / asdfghjkl; / zxcvbnm,./` emitted plainly, `spc`, `esc`→base), and the precision layer (`lyr-mouse-precision`: `i/j/k/l` 1 px, `c`/`v` speed, `esc`/`capslock` exit; no dedicated precision tap trigger by default). |
-| `kanata/UNICFG-EDITS.md` + `apply-kanata-config.sh` | runbook (script backs up both files, edits, `kanata --check`, restores on failure, restarts) | The 3 unicfg edits: defcfg output name + mouse exclude, `@ml-tap` in `lyr-base` (lctl slot), `(include "mouseless.kbd")`. |
+| `kanata/mouseless.kbd` | `/etc/kanata/mouseless.kbd` | Hand-maintained include. `ml-tap` (`tap-hold-release 300 300` → `lyr-mouseless`) on the `lctl` slot; clean overlay layer (level-1 columns `a s d f g h j k l ;` + every level-2 key `qwertyuiop / asdfghjkl; / zxcvbnm,./` emitted plainly, `spc`, `esc`→base); and `lyr-mouse-precision` (`i/j/k/l` 1 px, `e/s/d/f` scroll, `o`/`p` bottom/top, `c`/`v` 200%/300% speed, space left click, comma right click, `m`→`lyr-mouse`, `esc`/`caps`/`bspc`/`ret`/`\`→base). No `lyr-free`. |
+| `kanata/unicfg.kbd` | reference only | Final main-config snapshot: `lyr-base`, the kanata mouse layers (`lyr-mouse`/`lyr-mouse-fast`/`lyr-mouse-slow`: `i/j/k/l` cursor, `e/s/d/f` scroll, `o`/`p` bottom/top, `n`/`m` scroll down/up, `c`/`v` speed, space left click, comma right click, `bspc`/`ret`/`\`→base), and the other base layers. `(include "mouseless.kbd")` is appended after the file's own layers so `lyr-base` remains the first `deflayer` and the startup layer. The apply script edits the host's `/etc/kanata/unicfg.kbd` in place; it does not install this file. |
+| `kanata/UNICFG-EDITS.md` + `apply-kanata-config.sh` | runbook (script backs up both files, edits, `kanata --check`, restores on failure, restarts) | The 3 unicfg edits: defcfg output name + mouse exclude, `@ml-tap` in `lyr-base` (lctl slot), `(include "mouseless.kbd")` appended at the end. |
 | `systemd/kanata.service.d-override.conf` | `/etc/systemd/system/kanata.service.d/mouseless.conf` | TCP `-p 127.0.0.1:7070`, `--emergency-exit-code 1`, `Restart=on-failure` + `RestartForceExitStatus=SIGTERM` (audit W2). `SupplementaryGroups=input uinput` — additive/idempotent (a no-op when kanata-svc already has them, a fix when it does not); kanata never joins the human `mouseless` socket group. |
 | `../mouseless.toml` | `/etc/mouseless/mouseless.toml` | Application-level constants (paths, kanata endpoint, timeouts, device names, base layer, deep-link scheme, app id, appearance fallbacks). Read by all binaries via `--config`/`MOUSELESS_CONFIG`/default path. The installer writes `[devices]` names and `[kanata] address` into the defcfg/drop-in, then validates with `kanata --check`; re-run the installer after changing them. |
 | `systemd/mouselessd.service` | `/etc/systemd/system/mouselessd.service` | `After=kanata.service`, no `Requires=`; `ExecStart=/usr/local/bin/mouselessd` (endpoint comes from `mouseless.toml`, never the unit); `User=mouselessd`, `Group=mouseless`, `SupplementaryGroups=input uinput`; `RuntimeDirectory=mouseless` (0770), `UMask=0007`; `Restart=on-failure`, `StartLimitIntervalSec=0`; sandboxing (`ProtectSystem=strict`, empty capability set). |
@@ -174,10 +177,13 @@ installed-file contracts. Phase 3 adds `platform/desktop/`.
 ## Testing strategy (scripted assertions; runbook-style)
 
 - #1: `scripts/check-platform.sh` greps the include for
-  `tap-hold-release 300 300` on `ml-tap` (`ml-free-tap` removed), plain cell keys
-  in `lyr-mouseless`, the `lyr-mouse-precision` movement/speed keys, and absence of
-  `cmd`; it greps `apply-kanata-config.sh` for `linux-output-device-name` and
-  `linux-dev-names-exclude`. Blocking; runs without root.
+  `tap-hold-release 300 300` on `ml-tap`, plain cell keys in `lyr-mouseless`,
+  and absence of `cmd`; it greps `apply-kanata-config.sh` for
+  `linux-output-device-name` and `linux-dev-names-exclude`. Its precision-layer
+  assertions still target the removed `mlp-*` names and fail against the final
+  hand-maintained include; update those assertions before relying on the
+  script. Until then, validate the config with
+  `kanata --check --cfg platform/kanata/unicfg.kbd`. Blocking; runs without root.
 - #5: pointer accuracy is covered by the daemon's closed-loop movement
   regressions; the platform script only asserts the `uinput` group rule.
 - #6: exclusion assertions: kanata exclude contains `mouseless-mouse`; output
@@ -204,9 +210,11 @@ installed-file contracts. Phase 3 adds `platform/desktop/`.
 ## Success criteria
 
 - [x] Kanata include + runbook + apply script with backup/validate/restart.
-- [x] `lyr-mouse-precision` layer included for precision movement; no dedicated
-  tap trigger by default (overlay is on `lctl`; precision via
-  `free_mode_after_move` or `keybindings.precision_trigger`); validated with
+- [x] Final kanata layers present (include + reference config):
+  `lyr-mouseless`, `lyr-mouse`, and `lyr-mouse-precision` (1 px `i/j/k/l`,
+  `e/s/d/f` scroll, `o`/`p` bottom/top, `c`/`v` speed, space/comma clicks,
+  `m`→`lyr-mouse`, explicit exits). `lyr-free` is obsolete. The include is
+  appended at the end so `lyr-base` remains the startup layer; validated with
   `kanata --check`.
 - [x] Apply script replayed against a temp unicfg copy: all three edits land, a second run is idempotent, and `kanata --check` passes.
 - [x] Apply script creates missing `input`/`uinput` groups first, so systemd
@@ -216,8 +224,8 @@ installed-file contracts. Phase 3 adds `platform/desktop/`.
       active with `SupplementaryGroups=input uinput`, TCP listening on
       `127.0.0.1:7070`, `mouselessd.service` active (`uinput mouseless-mouse
       ready`, layer `lyr-base`, overlay hello from extension 0.1.0).
-- [ ] Phase-2 smoke matrix (free mode, drag/drop, nudge, monitor switch,
-      cursor hide). _Needs hands-on hotkey testing by the desktop user._
+- [ ] Phase-2 smoke matrix (precision/mouse layer, drag/drop, nudge, monitor
+      switch, cursor hide). _Needs hands-on hotkey testing by the desktop user._
 - [x] Kanata drop-in with TCP + `SIGTERM` restart semantics (audit W2).
 - [x] `mouselessd.service` with `After=` (no `Requires=`), `RuntimeDirectory`, sandboxing.
 - [x] udev rules: `/dev/uinput` for the existing `uinput` group (kanata +

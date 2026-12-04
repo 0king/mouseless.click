@@ -3,11 +3,12 @@
 > Module: `cli` · Paths: `crates/mouseless-cli` · Depends on: `kbd` (kanata TCP),
 > `ipc` (client verbs) · Plan refs: §4 (contracts), SKILL-08 (parity) ·
 > Matrix row: #3 (as a ChangeLayer producer, indirectly)
-> Status as of 2026-11-04: **Implemented (Phase 1.2 + Phase 2 + Phase 3 verbs)** —
+> Status as of 2026-12-01: **Implemented (Phase 1.2 + Phase 2 + Phase 3 verbs)** —
 > parsing, parity table, `status`, `reload`, `--list-input-devices`, and all
 > layer-changing verbs speak kanata TCP. `toggle` queries the current layer
-> first. Free-mode verbs target `lyr-free` (custom engine); `lyr-mouse` remains
-> the kanata fallback. `reload`/`status` also speak the daemon client protocol.
+> first. `show/hide/toggle` are the only layer-changing verbs; the free-mode
+> verbs were removed with `lyr-free`. `lyr-mouse` is the kanata mouse layer.
+> `reload`/`status` also speak the daemon client protocol.
 
 ## Objective
 
@@ -17,9 +18,9 @@ when the GUI is not wanted.
 
 ## Scope
 
-- In: `show|hide|toggle`, `enter-free-mode|exit-free-mode`, `status`,
-  `--list-input-devices`; exits codes; deep-link URLs accepted as verbs;
-  `.desktop` scheme handler (owned by `platform`).
+- In: `show|hide|toggle`, `status`, `--list-input-devices`; exits codes;
+  deep-link URLs accepted as verbs; `.desktop` scheme handler (owned by
+  `platform`).
 - In (Phase 3, done): `reload` (config re-apply), daemon-aware `status`, and
   `settings` page links routed to `mouseless-settings`, mapping to the daemon
   `Reload`/`Status` client messages and the toolkit-free `SettingsPage` table.
@@ -35,18 +36,15 @@ when the GUI is not wanted.
 | `show` | `show-overlay` | `ChangeLayer lyr-mouseless` (let kanata + daemon drive the rest) | `mouseless://show-overlay` |
 | `hide` | `hide-overlay` | `ChangeLayer lyr-base` | `mouseless://hide-overlay` |
 | `toggle` | `toggle-overlay` | Query current layer, then show-or-hide | `mouseless://toggle-overlay` |
-| `enter-free-mode` | — | `ChangeLayer lyr-free` (custom engine; the daemon starts physics on the layer event). `lyr-mouse` remains the kanata fallback | `mouseless://enter-free-mode` |
-| `exit-free-mode` | — | `ChangeLayer lyr-base` | `mouseless://exit-free-mode` |
-| `status` | — | Print kanata layer plus daemon/overlay/session/free-mode/config state when the daemon is reachable | `mouseless://status` |
+| `status` | — | Print kanata layer plus daemon/overlay/session/config state when the daemon is reachable | `mouseless://status` |
 | `--list-input-devices` | — | Parse `/proc/bus/input/devices`, tag kanata/mouseless entries | `mouseless://list-input-devices` |
 | `reload` | — | Send `Reload` client frame to the daemon | — |
 | `settings` | `settings/<page>`, `settings <page>` | Spawn `mouseless-settings` with the page URL (single instance opens that page) | `mouseless://settings` |
 
 Settings pages (toolkit-free `SettingsPage`, shared by the CLI and the GUI):
 `grid` (landing page, also `mouseless://settings/grid`), `appearance`,
-`behavior`, `free-mode`, `keybindings`, `presets`, `status`. The two-argument
-form validates the page name before spawning, so a typo exits `2` without
-starting the GUI.
+`behavior`, `keybindings`, `presets`, `status`. The two-argument form validates
+the page name before spawning, so a typo exits `2` without starting the GUI.
 
 **Show/hide go through kanata's layer switch, never a direct daemon socket
 command**: the layer is the single source of truth (plan §1.3); the daemon
@@ -68,7 +66,7 @@ Settings links are the only links the CLI forwards instead of handling itself;
 - Human-readable single lines on stdout; errors on stderr with a clear message
   (no stack traces). Keep output stable enough for scripts: layer changes print
   `mouseless: layer <name>`; `status` prints `kanata: <layer>` plus one
-  `daemon:`/`overlay:`/`session:`/`free-mode:`/`config:` line when reachable.
+  `daemon:`/`overlay:`/`session:`/`config:` line when reachable.
 - Daemon unreachability is informational for `status` (kanata still prints) and
   a failure (exit 1) for `reload`.
 - Defaults for the endpoint, socket, deep-link scheme, settings binary, device
@@ -116,9 +114,9 @@ cargo run -p mouseless-cli -- --list-input-devices
 - Unknown verb or unknown `mouseless://` link → usage, exit 2. *(exists)*
 - Binary test: `mouseless://show-overlay` performs the same `ChangeLayer` as
   `show`. *(exists in `tests/kanata_verbs.rs`)*
-- Fake-kanata TCP tests (`tests/kanata_verbs.rs`): show/enter-free-mode →
-  observed `ChangeLayer`; toggle → queries layer first; status → prints the
-  reported layer; unreachable kanata → exit 1. *(exists)*
+- Fake-kanata TCP tests (`tests/kanata_verbs.rs`): show/hide → observed
+  `ChangeLayer`; toggle → queries layer first; status → prints the reported
+  layer; unreachable kanata → exit 1. *(exists)*
 - `--help` documents the exit-code contract. *(exists)*
 - `--list-input-devices` parsing against a fixture file.
 - Fake-daemon Unix-socket tests (`tests/daemon_client.rs`): `reload` sends
@@ -139,23 +137,23 @@ cargo run -p mouseless-cli -- --list-input-devices
 - [x] `Verb::parse` + `deep_link` parity table with tests.
 - [x] `status` queries live kanata TCP; failure exits 1 with message.
 - [x] `--list-input-devices` works permission-free with tags.
-- [x] `show/hide/toggle/enter-free-mode/exit-free-mode` switch layers
-      (fake-TCP tests; live smoke after the Phase-2 kanata apply).
-- [x] Free-mode verbs wired (`lyr-free` for the custom engine; `lyr-mouse`
-      remains available as the kanata fallback).
+- [x] `show/hide/toggle` switch layers (fake-TCP tests; live smoke after the
+      Phase-2 kanata apply).
+- [x] Free-mode verbs removed with `lyr-free`; `lyr-mouse` remains the kanata
+      mouse layer.
 - [x] Output/exit-code contract documented in `--help` and README.
 - [x] `reload` client verb and daemon-aware `status`; `mouseless://` links are
       accepted by the CLI and installed by the platform scheme handler.
 
 ## Open questions
 
-1. **Free-mode verbs under `free_mode_engine=custom` — resolved (2026-10-29).**
-   The CLI switches to `lyr-free`; kanata remains the single source of truth and
-   the daemon starts/stops physics on the resulting `LayerChange`. No direct
-   daemon client message is needed. `free_mode_engine=kanata` keeps
-   `lyr-mouse` as the manual/fallback layer.
+1. **Free-mode verbs — removed (2026-11-30).** `lyr-free` is obsolete; the CLI
+   has no `enter-free-mode`/`exit-free-mode` verbs. Precision is entered by the
+   daemon after a `move` when `behavior.free_mode_after_move` is true, and
+   `lyr-mouse` remains the manual kanata mouse layer. Kanata stays the single
+   source of truth for layer changes.
 2. **`toggle` race.** Query-then-switch is two round-trips; kanata has no atomic
    toggle. Accept the race (local, sub-ms) unless misfires appear.
 3. **`status` depth — resolved (2026-11-04).** The daemon `Status` client
-   message now supplies daemon version, overlay connectivity, session/free-mode
-   state, and the config path; the CLI prints them when the daemon is reachable.
+   message now supplies daemon version, overlay connectivity, session state,
+   and the config path; the CLI prints them when the daemon is reachable.

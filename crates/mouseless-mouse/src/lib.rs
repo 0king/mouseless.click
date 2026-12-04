@@ -48,9 +48,9 @@ pub trait MouseBackend {
     fn move_rel(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error>;
     /// Emit a button click (down + up).
     fn click(&mut self, button: MouseButton) -> Result<(), Self::Error>;
-    /// Press a button and keep it held (drag start / free-mode hold).
+    /// Press a button and keep it held (drag start).
     fn button_down(&mut self, button: MouseButton) -> Result<(), Self::Error>;
-    /// Release a held button (drag drop / free-mode release).
+    /// Release a held button (drag drop).
     fn button_up(&mut self, button: MouseButton) -> Result<(), Self::Error>;
     /// Emit a wheel scroll in lines (positive = up/right).
     fn scroll(&mut self, dx_lines: i32, dy_lines: i32) -> Result<(), Self::Error>;

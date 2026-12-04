@@ -136,7 +136,7 @@ ls -l /dev/input/by-id/ | grep mouseless   # device name check on a live system
 
 1. **Wheel units.** MVP: `REL_WHEEL` detents (`lines`). Hi-res
    (`REL_WHEEL_HI_RES`) would need per-tick pixel accumulation in `state`.
-   Confirm detents are acceptable for Phase 2 wheel physics.
+   Confirm detents are acceptable for Phase 2 wheel behavior.
 2. **Click gap.** `click()` sends down+up back-to-back. Some apps/toolkits
    occasionally need a small inter-event delay; decide only if e2e shows
    missed clicks (do not add sleeps preemptively).

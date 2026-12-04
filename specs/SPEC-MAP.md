@@ -4,8 +4,8 @@
 > `.agents/plan.md`. This map is the index of the module specs; each module id
 > below maps 1:1 to `specs/SPEC-<id>.md`.
 >
-> Status snapshot: 2026-11-04 · `cargo test --workspace` = 190 tests green;
-> Phase 1.3 overlay + Phase 2 custom free mode/action semantics implemented
+> Status snapshot: 2026-12-01 · `cargo test --workspace` = 219 tests green;
+> Phase 1.3 overlay + Phase 2 action semantics implemented
 > (headless Shell smoke and Phase-1.4 host e2e/visual acceptance passed).
 > Phase-3 grid layout landed: 10 columns × 30 rows primary grid with
 > two-character labels, 10×3 subgrid, and config-driven appearance (default
@@ -16,8 +16,8 @@
 > `mouseless-settings` GTK4/Adwaita app (including settings-page links) are
 > implemented. The operator smoke checklist for the GUI remains manual.
 > Packaging (installers, `sysusers`, runbook, platform checks) is complete;
-> live free-mode movement/click behavior is confirmed. The final host
-> service install waits on interactive sudo.
+> live precision/mouse-layer movement and click behavior is confirmed. The
+> final host service install waits on interactive sudo.
 
 ## Authority & document roles
 
@@ -37,7 +37,7 @@ spec is re-negotiated with the human before code moves.
 | Module id | Responsibility | Paths | Depends on |
 |---|---|---|---|
 | `core` | Pure grid math: cell→pixel, layouts, scale-aware geometry. Zero I/O. | `crates/mouseless-core` | — |
-| `state` | Overlay state machine, free-mode physics, mouse-action semantics; `Clock` trait. | `crates/mouseless-state` | `core` |
+| `state` | Overlay state machine, action semantics; `Clock` trait. | `crates/mouseless-state` | `core` |
 | `config` | GTK-free schema v1, validation, presets, atomic store/rollback, kanata include render/check. | `crates/mouseless-config` | — |
 | `ipc` | Versioned NDJSON wire protocol (daemon ↔ overlay ↔ clients) + socket auth contract. | `crates/mouseless-ipc` | — |
 | `kbd` | `KeyboardBackend` + `CellGrab` (kanata TCP subscriber, evdev temp grab). | `crates/mouseless-kbd` | — |
@@ -55,7 +55,7 @@ core, state, ipc, kbd, mouse, platform      (foundations — mostly scaffolded)
    → overlay                                (Phase 1.3)
    → daemon + cli                           (Phase 1.2 completion)
    → Phase 1.4 e2e MVP acceptance
-   → state Phase 2 (physics wiring, action semantics) — implemented
+   → state Phase 2 (action tick wiring, action semantics) — implemented
    → settings Phase 3 (GTK, presets, config lifecycle)
    → Phase 4 (keyd/evdev_raw, libei, wlr/x11, AT-SPI labels)
 ```
@@ -65,16 +65,16 @@ core, state, ipc, kbd, mouse, platform      (foundations — mostly scaffolded)
 | Module id | Status | Primary gap |
 |---|---|---|
 | `core` | Implemented | Mixed-scale multi-monitor origin e2e (Phase 2.2, manual). |
-| `state` | Implemented (Phase 2) | Live-host tuning of easing/auto-off; Phase-4 label mode. |
+| `state` | Implemented (Phase 2) | Live precision/mouse-layer smoke; Phase-4 label mode. |
 | `config` | Implemented (Phase 3) | — (GTK-free engine; the GUI is a separate crate). |
 | `ipc` | Implemented (v1) | — (`Reload`/`Update`/`Status`/`GetConfig` client messages wired). |
 | `kbd` | Implemented (Phase 2) | Live evdev grab/EBUSY smoke after the kanata config is applied. |
 | `mouse` | Implemented | Hi-res wheel decision; click-accuracy verified only in e2e (Phase 1.4). |
 | `overlay` | Implemented (1.3) | Mixed-scale multi-monitor origin e2e (Phase 2.2, manual). |
-| `daemon` | Implemented (Phase 2 + config) | Live free-mode/drag/nudge/monitor/cursor-hide smoke. |
+| `daemon` | Implemented (Phase 2 + config) | Live precision/mouse-layer, drag/nudge/monitor/cursor-hide smoke. |
 | `cli` | Implemented (Phase 3) | — (deep-link install is owned by `platform`). |
 | `settings` | Implemented (Phase 3) | Manual operator smoke: edit → live apply, preset round-trip, daemon-down fallback. |
-| `platform` | Packaged (host install pending) | Live `lyr-free` apply + service install (sudo), wider distro matrix. |
+| `platform` | Packaged (host install pending) | Final kanata config apply + service install (sudo), wider distro matrix. |
 
 ## Blocking test matrix → owners (plan §8, SKILL-07)
 
@@ -86,7 +86,7 @@ core, state, ipc, kbd, mouse, platform      (foundations — mostly scaffolded)
 | 4 | Cell→pixel incl. scale | `core` | Goldens: 100/125/150/200%, 1080p/4K, vertical, offsets. |
 | 5 | REL-delta + closed-loop movement | `mouse` + `daemon` | Clamp/offset unit tests; cross-monitor, acceleration-gain damping, stale-reply, and stalled-cursor regressions. |
 | 6 | Loop prevention | `platform` + `kbd`/`mouse` | Both startup orders; exclusion assertions (output name, mouse name). |
-| 7 | Free-mode tick determinism | `state` | Fixed-step goldens per easing curve (`loose/natural/snappy/instant`). |
+| 7 | ~~Free-mode tick determinism~~ | — | Removed with free-mode physics; precision is kanata-native (`lyr-mouse-precision`). |
 | 8 | IPC schema + malformed frames | `ipc` + `daemon` | Version negotiation; fuzz corpus; never panic. |
 | 9 | Config reload (YAML + kanata include) | `settings` + `platform` | Validate-then-apply + rollback; kanata `Reload` failure path. |
 | 10 | Kill-switch path | `daemon` + `kbd` | Fake-TCP drop mid-overlay → grab release + hide + exit code. |
@@ -151,7 +151,7 @@ System install/verify commands live in `SPEC-platform.md`.
 | Spec | One-liner |
 |---|---|
 | [`SPEC-core.md`](SPEC-core.md) | Grid math: cell↔pixel, subgrids, scale, monitors. |
-| [`SPEC-state.md`](SPEC-state.md) | Machine + physics + action semantics; `Clock`. |
+| [`SPEC-state.md`](SPEC-state.md) | Machine + action semantics; `Clock`. |
 | [`SPEC-ipc.md`](SPEC-ipc.md) | Wire spec (audit G2): envelope, messages, auth, lifecycle. |
 | [`SPEC-kbd.md`](SPEC-kbd.md) | Keyboard backend + temp-grab contract (G6/G7). |
 | [`SPEC-mouse.md`](SPEC-mouse.md) | uinput mouse + delta math + loop prevention (G1). |
